@@ -222,3 +222,50 @@
     });
   });
 })();
+
+// ---- Header: slimmer once the page is scrolled ---------------------------------
+(function () {
+  var header = document.getElementById("quarto-header");
+  if (!header) return;
+  var on = false;
+  function check() {
+    var s = window.scrollY > 24;
+    if (s !== on) { on = s; header.classList.toggle("is-scrolled", s); }
+  }
+  window.addEventListener("scroll", check, { passive: true });
+  check();
+})();
+
+// ---- Home page map: rivers draw in, then place names appear --------------------
+// The river lines are an SVG over the relief map (_partials/map-rivers.qmd, made by
+// _maps/rivers_svg.py). Without JavaScript, or with "reduce motion" switched on,
+// everything is simply shown as it is.
+(function () {
+  var frame = document.querySelector(".v2-map-frame");
+  if (!frame || !("IntersectionObserver" in window)) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var paths = frame.querySelectorAll(".map-rivers path");
+  if (!paths.length) return;
+  paths.forEach(function (p, i) {
+    var len = Math.ceil(p.getTotalLength());
+    p.style.strokeDasharray = len + " " + len;
+    p.style.strokeDashoffset = len;
+    // main stems first, side streams follow; each takes 1.4–2.6 s depending on length
+    var cls = p.classList.contains("rv3") ? 0 : p.classList.contains("rv2") ? 0.5 : 0.9;
+    p.style.transition = "stroke-dashoffset " + Math.min(2.6, 1.4 + len / 1200).toFixed(2) + "s cubic-bezier(.45,.05,.35,1) " + (cls + (i % 7) * 0.06).toFixed(2) + "s";
+  });
+  frame.classList.add("is-waiting");
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      frame.getBoundingClientRect(); // make sure the start state is painted
+      requestAnimationFrame(function () {
+        paths.forEach(function (p) { p.style.strokeDashoffset = 0; });
+        frame.classList.remove("is-waiting");
+        frame.classList.add("is-drawn");
+      });
+    });
+  }, { threshold: 0.35 });
+  io.observe(frame);
+})();
